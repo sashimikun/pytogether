@@ -12,6 +12,7 @@ import { python } from "@codemirror/lang-python";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { StateField, StateEffect } from "@codemirror/state";
 import { Decoration, EditorView } from "@codemirror/view";
+import { autocompletion } from "@codemirror/autocomplete";
 
 // Y.js
 import * as Y from 'yjs';
@@ -89,6 +90,27 @@ export default function PyIDE({ groupId: propGroupId, projectId: propProjectId, 
   const runner = usePyRunner();
   const voice = useVoiceChat(wsRef, myUserId);
   const canvas = useSharedCanvas(ydocRef, isConnected);
+
+  // Autocomplete Source
+  const completionSource = async (context) => {
+    const word = context.matchBefore(/\w*/);
+    if (!word || (word.from === word.to && !context.explicit)) return null;
+
+    try {
+        const response = await api.post('/codes/autocomplete/', {
+            code: context.state.doc.toString(),
+            cursor_offset: context.pos
+        });
+
+        return {
+            from: word.from,
+            options: response.data.suggestions.map(label => ({ label, type: "text" }))
+        };
+    } catch (error) {
+        console.error("Autocomplete error:", error);
+        return null;
+    }
+  };
 
   // Global error boundary for CodeMirror crashes
   useEffect(() => {
@@ -562,7 +584,8 @@ export default function PyIDE({ groupId: propGroupId, projectId: propProjectId, 
             extensions={[
               python(),
               yCollab(ytextRef.current, awarenessRef.current, { undoManager: codeUndoManagerRef.current }),
-              errorLineField
+              errorLineField,
+              autocompletion({ override: [completionSource] })
             ]}
             onChange={(value) => {
               if (!ytextRef.current && !isConnected) setCode(value);
@@ -600,7 +623,7 @@ export default function PyIDE({ groupId: propGroupId, projectId: propProjectId, 
               indentOnInput: true,
               bracketMatching: true,
               closeBrackets: true,
-              autocompletion: true,
+              autocompletion: false,
               highlightSelectionMatches: true,
               searchKeymap: true,
             }}
